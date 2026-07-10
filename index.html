@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Scrub — EPUB Text Remover</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --bg: #14181A;
+    --bg-2: #1B2123;
+    --paper: #F2EEE3;
+    --paper-2: #E8E2D2;
+    --ink: #1F2421;
+    --ink-soft: #4B534E;
+    --stamp: #B0272C;
+    --stamp-dim: rgba(176,39,44,0.14);
+    --line: #D8D0BC;
+    --focus: #7FA890;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background: radial-gradient(ellipse 120% 80% at 50% -10%, #232B2C 0%, var(--bg) 55%);
+    color: var(--paper);
+    font-family: 'Inter', sans-serif;
+    min-height:100vh;
+    padding: max(28px, env(safe-area-inset-top)) 16px 48px;
+    display:flex;
+    justify-content:center;
+  }
+  .app{ width:100%; max-width:560px; }
+
+  header{ padding: 4px 6px 28px; }
+  .eyebrow{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color: var(--focus);
+    display:flex; align-items:center; gap:8px;
+    margin-bottom:10px;
+  }
+  .eyebrow::before{
+    content:"";
+    width:7px; height:7px;
+    background:var(--focus);
+    display:inline-block;
+    border-radius:1px;
+    transform:rotate(45deg);
+  }
+  h1{
+    font-family:'Fraunces', serif;
+    font-optical-sizing:auto;
+    font-weight:600;
+    font-size:34px;
+    line-height:1.05;
+    margin:0 0 10px;
+    color:#F7F4EA;
+    letter-spacing:-0.01em;
+  }
+  header p{
+    color:#9BA39C;
+    font-size:14.5px;
+    line-height:1.55;
+    margin:0;
+    max-width:46ch;
+  }
+
+  .card{
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 14px;
+    padding: 22px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 12px 30px -14px rgba(0,0,0,0.55);
+    position:relative;
+    overflow:hidden;
+  }
+  .card::before{
+    content:"";
+    position:absolute; inset:0;
+    background-image: repeating-linear-gradient(180deg, transparent 0 27px, rgba(31,36,33,0.035) 27px 28px);
+    pointer-events:none;
+  }
+
+  .label{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    color: var(--ink-soft);
+    margin-bottom:10px;
+    display:block;
+  }
+
+  .dropzone{
+    border: 1.5px dashed #B7AF97;
+    border-radius:10px;
+    padding: 22px 16px;
+    text-align:center;
+    cursor:pointer;
+    transition: border-color .15s ease, background .15s ease;
+    position:relative;
+    z-index:1;
+  }
+  .dropzone.has-file{ border-style:solid; border-color:var(--focus); background:rgba(127,168,144,0.08); }
+  .dropzone.drag{ border-color:var(--stamp); background:var(--stamp-dim); }
+  .dropzone input{ display:none; }
+  .dz-title{ font-family:'Fraunces', serif; font-weight:600; font-size:17px; margin-bottom:4px; }
+  .dz-sub{ font-size:13px; color:var(--ink-soft); }
+  .dz-file{ font-family:'IBM Plex Mono', monospace; font-size:12.5px; color:var(--ink); word-break:break-all; margin-top:8px; }
+
+  textarea{
+    width:100%;
+    min-height:96px;
+    resize:vertical;
+    border:1.5px solid var(--line);
+    border-radius:10px;
+    padding:12px 13px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13.5px;
+    line-height:1.6;
+    color:var(--ink);
+    background:#FBFAF5;
+    outline:none;
+    position:relative; z-index:1;
+  }
+  textarea:focus{ border-color:var(--focus); }
+  textarea::placeholder{ color:#A7A08C; }
+
+  .hint{
+    font-size:12.5px;
+    color:var(--ink-soft);
+    margin-top:8px;
+    line-height:1.5;
+    position:relative; z-index:1;
+  }
+
+  .row{ display:flex; align-items:center; gap:10px; margin-top:14px; position:relative; z-index:1; }
+  .switch{
+    width:38px; height:22px;
+    background:#D9D2BD;
+    border-radius:999px;
+    position:relative;
+    cursor:pointer;
+    flex-shrink:0;
+    transition:background .15s ease;
+  }
+  .switch.on{ background: var(--focus); }
+  .switch .knob{
+    position:absolute; top:2px; left:2px;
+    width:18px; height:18px;
+    background:#fff;
+    border-radius:50%;
+    transition: left .15s ease;
+    box-shadow:0 1px 2px rgba(0,0,0,0.25);
+  }
+  .switch.on .knob{ left:18px; }
+  .row label{ font-size:13.5px; color:var(--ink); user-select:none; }
+
+  button.primary{
+    width:100%;
+    margin-top:20px;
+    background: var(--ink);
+    color:#F2EEE3;
+    border:none;
+    border-radius:10px;
+    padding:15px 18px;
+    font-family:'Inter', sans-serif;
+    font-weight:600;
+    font-size:15px;
+    letter-spacing:.01em;
+    cursor:pointer;
+    transition: transform .08s ease, background .15s ease, opacity .15s ease;
+    position:relative; z-index:1;
+  }
+  button.primary:active{ transform: scale(0.985); }
+  button.primary:disabled{ opacity:.4; cursor:not-allowed; }
+
+  .log{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    line-height:1.7;
+    color:var(--ink-soft);
+    margin-top:16px;
+    max-height:170px;
+    overflow-y:auto;
+    position:relative; z-index:1;
+  }
+  .log div{ display:flex; justify-content:space-between; gap:10px; }
+  .log .n{ color:var(--stamp); font-weight:600; flex-shrink:0; }
+
+  .result{
+    display:none;
+    position:relative;
+    z-index:1;
+  }
+  .result.show{ display:block; }
+  .stamp-wrap{
+    display:flex; align-items:center; justify-content:center;
+    padding: 10px 0 18px;
+  }
+  .stamp{
+    font-family:'Fraunces', serif;
+    font-weight:700;
+    font-size:20px;
+    letter-spacing:.06em;
+    color: var(--stamp);
+    border: 3px solid var(--stamp);
+    border-radius:6px;
+    padding:8px 18px;
+    transform: rotate(-4deg) scale(0.7);
+    opacity:0;
+    text-transform:uppercase;
+  }
+  @keyframes stampIn{
+    0%{ transform:rotate(-4deg) scale(2.4); opacity:0; }
+    60%{ transform:rotate(-4deg) scale(0.92); opacity:1; }
+    100%{ transform:rotate(-4deg) scale(1); opacity:1; }
+  }
+  .stamp.go{ animation: stampIn .38s cubic-bezier(.2,.9,.3,1.2) forwards; }
+
+  .summary{ text-align:center; font-size:13.5px; color:var(--ink-soft); margin-bottom:16px; }
+  .summary b{ color:var(--ink); }
+
+  button.download{
+    display:block;
+    width:100%;
+    text-align:center;
+    background: var(--focus);
+    color:#0F1512;
+    border:none;
+    text-decoration:none;
+    font-family:'Inter', sans-serif;
+    font-weight:600;
+    font-size:15px;
+    border-radius:10px;
+    padding:15px 18px;
+    cursor:pointer;
+  }
+  button.download:active{ transform: scale(0.985); }
+  .fallback{
+    text-align:center;
+    font-size:12.5px;
+    color:var(--ink-soft);
+    margin-top:10px;
+    line-height:1.5;
+  }
+  .fallback a{ color:var(--stamp); font-weight:600; text-decoration:underline; }
+
+  footer{ text-align:center; margin-top:22px; }
+  footer p{ font-size:12px; color:#6B7370; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="eyebrow">Scrub</div>
+    <h1>Strike unwanted text from any EPUB</h1>
+    <p>Drop in a file, list the phrases you want gone — an ad line, a watermark, a footer stamp — and get back a clean copy. Everything runs on your phone; the file never leaves it.</p>
+  </header>
+
+  <div class="card">
+    <span class="label">01 · File</span>
+    <div class="dropzone" id="dropzone">
+      <input type="file" id="fileInput" accept=".epub">
+      <div class="dz-title" id="dzTitle">Choose your EPUB</div>
+      <div class="dz-sub" id="dzSub">Tap to browse, or drop it here</div>
+      <div class="dz-file" id="dzFile"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <span class="label">02 · Text to remove</span>
+    <textarea id="phrases" placeholder="One phrase per line, e.g.&#10;OceanofPDF.com&#10;Visit www.example-ads.com for more free books"></textarea>
+    <div class="hint">Each line is removed everywhere it appears, across every page in the book — exact matches only, no partial-word guessing.</div>
+    <div class="row">
+      <div class="switch" id="caseSwitch"><div class="knob"></div></div>
+      <label for="caseSwitch">Case-sensitive match</label>
+    </div>
+  </div>
+
+  <button class="primary" id="runBtn" disabled>Scrub file</button>
+
+  <div class="card result" id="resultCard">
+    <div class="stamp-wrap"><div class="stamp" id="stampEl">Scrubbed</div></div>
+    <div class="summary" id="summaryText"></div>
+    <div class="log" id="logEl"></div>
+    <button class="download" id="downloadBtn" type="button">Download cleaned EPUB</button>
+    <div class="fallback" id="fallbackWrap" style="display:none;">
+      <a id="fallbackLink" target="_blank" rel="noopener">Tap here to open the file instead</a>, then use the Share button to save it.
+    </div>
+  </div>
+
+  <footer>
+    <p>Works entirely in-browser using JSZip — no upload, no server.<br>Tip: add this page to your Home Screen for one-tap access.</p>
+  </footer>
+</div>
+
+<script>
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const dzTitle = document.getElementById('dzTitle');
+const dzSub = document.getElementById('dzSub');
+const dzFile = document.getElementById('dzFile');
+const phrasesEl = document.getElementById('phrases');
+const caseSwitch = document.getElementById('caseSwitch');
+const runBtn = document.getElementById('runBtn');
+const resultCard = document.getElementById('resultCard');
+const summaryText = document.getElementById('summaryText');
+const logEl = document.getElementById('logEl');
+const downloadBtn = document.getElementById('downloadBtn');
+const fallbackWrap = document.getElementById('fallbackWrap');
+const fallbackLink = document.getElementById('fallbackLink');
+const stampEl = document.getElementById('stampEl');
+
+let selectedFile = null;
+let caseSensitive = false;
+let currentUrl = null;
+let currentName = null;
+
+downloadBtn.addEventListener('click', () => {
+  if (!currentUrl) return;
+  try {
+    const a = document.createElement('a');
+    a.href = currentUrl;
+    a.download = currentName || 'clean.epub';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => { fallbackWrap.style.display = 'block'; }, 600);
+  } catch (err) {
+    fallbackWrap.style.display = 'block';
+  }
+});
+
+dropzone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => {
+  if (e.target.files[0]) setFile(e.target.files[0]);
+});
+['dragover','dragenter'].forEach(evt => dropzone.addEventListener(evt, e => {
+  e.preventDefault(); dropzone.classList.add('drag');
+}));
+['dragleave','drop'].forEach(evt => dropzone.addEventListener(evt, e => {
+  e.preventDefault(); dropzone.classList.remove('drag');
+}));
+dropzone.addEventListener('drop', e => {
+  const f = e.dataTransfer.files[0];
+  if (f) setFile(f);
+});
+
+function setFile(f){
+  if (!f.name.toLowerCase().endsWith('.epub')){
+    dzSub.textContent = 'That doesn\'t look like an .epub file — try another.';
+    return;
+  }
+  selectedFile = f;
+  dropzone.classList.add('has-file');
+  dzTitle.textContent = 'File ready';
+  dzSub.textContent = 'Tap to choose a different file';
+  dzFile.textContent = f.name + '  ·  ' + (f.size/1024/1024).toFixed(2) + ' MB';
+  updateButton();
+  resultCard.classList.remove('show');
+}
+
+caseSwitch.addEventListener('click', () => {
+  caseSensitive = !caseSensitive;
+  caseSwitch.classList.toggle('on', caseSensitive);
+});
+
+phrasesEl.addEventListener('input', updateButton);
+function updateButton(){
+  const lines = phrasesEl.value.split('\n').map(s=>s.trim()).filter(Boolean);
+  runBtn.disabled = !(selectedFile && lines.length);
+}
+
+const TEXT_EXT = ['.xhtml','.html','.htm','.ncx','.opf','.css','.svg'];
+function isTextFile(name){
+  const lower = name.toLowerCase();
+  return TEXT_EXT.some(ext => lower.endsWith(ext));
+}
+
+function escapeRegExp(s){
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+runBtn.addEventListener('click', async () => {
+  const lines = phrasesEl.value.split('\n').map(s=>s.trim()).filter(Boolean);
+  if (!selectedFile || !lines.length) return;
+
+  runBtn.disabled = true;
+  runBtn.textContent = 'Scrubbing…';
+  resultCard.classList.remove('show');
+  stampEl.classList.remove('go');
+  logEl.innerHTML = '';
+
+  try{
+    const buf = await selectedFile.arrayBuffer();
+    const zip = await JSZip.loadAsync(buf);
+    const newZip = new JSZip();
+
+    const patterns = lines.map(p => ({
+      raw: p,
+      regex: new RegExp(escapeRegExp(p), caseSensitive ? 'g' : 'gi')
+    }));
+
+    const perFileCounts = [];
+    let totalRemoved = 0;
+    let filesTouched = 0;
+
+    const names = Object.keys(zip.files);
+    // mimetype first, uncompressed, exactly as EPUB spec requires
+    if (zip.files['mimetype']){
+      const mt = await zip.files['mimetype'].async('string');
+      newZip.file('mimetype', mt, {compression:'STORE'});
+    }
+
+    for (const name of names){
+      if (name === 'mimetype') continue;
+      const entry = zip.files[name];
+      if (entry.dir){
+        newZip.folder(name);
+        continue;
+      }
+      if (isTextFile(name)){
+        let content = await entry.async('string');
+        let fileCount = 0;
+        for (const p of patterns){
+          const matches = content.match(p.regex);
+          if (matches){
+            fileCount += matches.length;
+            content = content.replace(p.regex, '');
+          }
+        }
+        if (fileCount > 0){
+          filesTouched++;
+          totalRemoved += fileCount;
+          perFileCounts.push({name: name.split('/').pop(), count: fileCount});
+        }
+        newZip.file(name, content, {compression:'DEFLATE'});
+      } else {
+        const bin = await entry.async('uint8array');
+        newZip.file(name, bin, {compression:'DEFLATE'});
+      }
+    }
+
+    const blob = await newZip.generateAsync({type:'blob', mimeType:'application/epub+zip', compression:'DEFLATE'});
+    if (currentUrl) URL.revokeObjectURL(currentUrl);
+    currentUrl = URL.createObjectURL(blob);
+    currentName = selectedFile.name.replace(/\.epub$/i, '') + '-clean.epub';
+    fallbackLink.href = currentUrl;
+    fallbackWrap.style.display = 'none';
+
+    summaryText.innerHTML = totalRemoved > 0
+      ? `Removed <b>${totalRemoved}</b> instance${totalRemoved===1?'':'s'} across <b>${filesTouched}</b> file${filesTouched===1?'':'s'}.`
+      : `No matches found — the file is unchanged, but here's your copy anyway.`;
+
+    logEl.innerHTML = perFileCounts
+      .sort((a,b)=>b.count-a.count)
+      .map(f => `<div><span>${f.name}</span><span class="n">×${f.count}</span></div>`)
+      .join('');
+
+    resultCard.classList.add('show');
+    requestAnimationFrame(() => stampEl.classList.add('go'));
+
+  } catch(err){
+    summaryText.textContent = 'Something went wrong reading that file: ' + err.message;
+    resultCard.classList.add('show');
+  } finally {
+    runBtn.disabled = false;
+    runBtn.textContent = 'Scrub file';
+  }
+});
+</script>
+</body>
+</html>
